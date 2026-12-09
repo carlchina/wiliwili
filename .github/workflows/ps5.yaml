@@ -6,10 +6,8 @@ name: Build PS5
 
 on:
   push:
-    # the branch this fork works on; other branches are released deliberately
+    # the branch this fork works on; releases are published from local builds
     branches: [ yoga, PS5-Vulkan ]
-    tags:
-      - 'v*'
   pull_request:
   workflow_dispatch:
     inputs:
