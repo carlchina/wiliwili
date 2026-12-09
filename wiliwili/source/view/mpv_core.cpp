@@ -483,7 +483,10 @@ void MPVCore::init() {
     mpvSetOptionString(mpv, "audio-threads", "1");
     mpvSetOptionString(mpv, "demuxer-threads", "0");
     mpvSetOptionString(mpv, "vd-spawn", "no");
-    mpvSetOptionString(mpv, "sws-scaler", "fast-bilinear");
+    // Avoid fast-bilinear on PS5: FFmpeg libswscale's SWS_FAST_BILINEAR
+    // (ff_init_hscaler_mmxext) copies inline-asm templates from .text (xotext),
+    // which triggers 0xa0020328 (SYSTEM_XO_VIOLATION) on PS5's execute-only .text.
+    mpvSetOptionString(mpv, "sws-scaler", "bilinear");
     mpvSetOptionString(mpv, "sws-fast", "yes");
 #elif defined(__PSV__)
     mpvSetOptionString(mpv, "vd-lavc-threads", "4");

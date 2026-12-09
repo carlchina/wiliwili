@@ -144,7 +144,7 @@ chmod +x "${prefix}/ps5-native-app-boilerplate/tooling/prospero-clang18"
 fetch_repo https://github.com/carlchina/SDL.git "${sdl_commit}" "${prefix}/SDL2"
 
 # Mesa RADV Vulkan prebuilt driver archive, platform shims and headers for native title
-radv_sdk_sha256="d1fd6a3de08a045db64a973aca93b199f9d91c5edf4ee0eb14764b3866d25575"
+radv_sdk_sha256="5704c07a26796feb853f3c73b12820fd661c25af38ecae2e4ef9da2dc2aeb095"
 radv_archive="${prefix}/radv-release.tar.gz"
 radv_root="${prefix}/radv-release"
 fetch_file \
