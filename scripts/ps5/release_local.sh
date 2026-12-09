@@ -17,29 +17,37 @@ cd "$root"
 
 TAG=""
 DRAFT_FLAG=""
+NOTES_FILE=""
 SKIP_BUILD=0
 
-for arg in "$@"; do
-    case "$arg" in
+while [[ $# -gt 0 ]]; do
+    case "$1" in
         --draft)
             DRAFT_FLAG="--draft"
+            shift
+            ;;
+        --notes-file)
+            NOTES_FILE="${2:-}"
+            shift 2
             ;;
         --skip-build)
             SKIP_BUILD=1
+            shift
             ;;
         -h|--help)
             sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         -*)
-            echo "Unknown option: $arg" >&2
+            echo "Unknown option: $1" >&2
             exit 1
             ;;
         *)
             if [[ -z "$TAG" ]]; then
-                TAG="$arg"
+                TAG="$1"
+                shift
             else
-                echo "Unexpected argument: $arg" >&2
+                echo "Unexpected argument: $1" >&2
                 exit 1
             fi
             ;;
@@ -117,18 +125,32 @@ echo "==> [release] Packaging ${FFPFSC_PATH}..."
 scripts/ps5/package_ffpfs.sh -i dist/PPSA99099 -o dist -n PPSA99099 -l 9
 
 TARGET_COMMIT=$(git rev-parse HEAD)
-echo "==> [release] Publishing GitHub release ${TAG} (commit ${TARGET_COMMIT:0:8})..."
+REMOTE_NAME=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null | cut -d/ -f1 || true)
+REMOTE_NAME="${REMOTE_NAME:-mine}"
+REMOTE_URL=$(git remote get-url "${REMOTE_NAME}" 2>/dev/null || git remote get-url origin)
+GH_REPO="${GH_REPO:-$(echo "${REMOTE_URL}" | sed -E 's#^(https?://github\.com/|git@github\.com:)##; s#\.git$##')}"
 
-if gh release view "${TAG}" >/dev/null 2>&1; then
+echo "==> [release] Publishing GitHub release ${TAG} to ${GH_REPO} (commit ${TARGET_COMMIT:0:8})..."
+
+NOTES_ARGS=(--generate-notes)
+if [[ -n "${NOTES_FILE}" ]]; then
+    NOTES_ARGS=(--notes-file "${NOTES_FILE}")
+fi
+
+if gh release view "${TAG}" --repo "${GH_REPO}" >/dev/null 2>&1; then
     echo "==> [release] Release ${TAG} already exists; uploading updated assets..."
-    gh release upload "${TAG}" "${ZIP_PATH}" "${FFPFSC_PATH}" --clobber
+    gh release upload "${TAG}" --repo "${GH_REPO}" "${ZIP_PATH}" "${FFPFSC_PATH}" --clobber
+    if [[ -n "${NOTES_FILE}" ]]; then
+        gh release edit "${TAG}" --repo "${GH_REPO}" --notes-file "${NOTES_FILE}"
+    fi
 else
     gh release create "${TAG}" \
+        --repo "${GH_REPO}" \
         "${ZIP_PATH}" \
         "${FFPFSC_PATH}" \
         --target "${TARGET_COMMIT}" \
         --title "${TAG}" \
-        --generate-notes \
+        "${NOTES_ARGS[@]}" \
         ${DRAFT_FLAG}
 fi
 
