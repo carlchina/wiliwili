@@ -21,7 +21,7 @@
  extern const FFCodec ff_av1_mediacodec_encoder;
 --- a/libavcodec/ps5.c
 +++ b/libavcodec/ps5.c
-@@ -0,0 +1,1914 @@
+@@ -0,0 +1,2112 @@
 +/*
 + * This file is part of FFmpeg.
 + *
@@ -496,9 +496,13 @@
 +    PendingPicture pending[MAX_PENDING];
 +    int            pendingCount;
 +
-+    // The parameter sets, in Annex B, in front of every picture.
++    // The parameter sets, in Annex B, in front of every picture. They follow
++    // the stream: a set that comes in band takes the place of the old one.
 +    uint8_t* headers;
 +    size_t   headersSize;
++    // The ones the container gave, for when the player seeks.
++    uint8_t* containerHeaders;
++    size_t   containerHeadersSize;
 +
 +    // The picture that came out of the chip and is waiting to be handed on.
 +    VdecOutput picture;
@@ -734,7 +738,25 @@
 +}
 +
 +/**
-+ * The parameter sets of the stream, in Annex B. The chip wants them in
++ * Makes the given parameter sets, in Annex B, the ones that go in front of
++ * every picture.
++ */
++static int setHeaders(Ps5Context* ps5, const uint8_t* data, size_t size)
++{
++    uint8_t* copy = NULL;
++    if (size) {
++        copy = av_memdup(data, size);
++        if (!copy)
++            return AVERROR(ENOMEM);
++    }
++    av_free(ps5->headers);
++    ps5->headers     = copy;
++    ps5->headersSize = size;
++    return 0;
++}
++
++/**
++ * The parameter sets of the container, in Annex B. The chip wants them in
 + * front of every picture.
 + */
 +static int readHeaders(Ps5Context* ps5, const uint8_t* data, int size)
@@ -743,13 +765,13 @@
 +        return 0;
 +
 +    // The bitstream filter leaves the data in Annex B already.
-+    av_freep(&ps5->headers);
-+    ps5->headers = av_malloc(size);
-+    if (!ps5->headers)
++    av_freep(&ps5->containerHeaders);
++    ps5->containerHeadersSize = 0;
++    ps5->containerHeaders     = av_memdup(data, size);
++    if (!ps5->containerHeaders)
 +        return AVERROR(ENOMEM);
-+    memcpy(ps5->headers, data, size);
-+    ps5->headersSize = size;
-+    return 0;
++    ps5->containerHeadersSize = size;
++    return setHeaders(ps5, data, size);
 +}
 +
 +/**
@@ -1205,6 +1227,173 @@
 +}
 +
 +/**
++ * The next unit of a stream in Annex B, from pos on: its first byte and the
++ * byte after its last one. Returns 0 when there is none.
++ */
++static int nextUnit(const uint8_t* data, int size, int* pos, int* unit, int* end)
++{
++    int i = *pos;
++    while (i + 3 < size && !(data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1))
++        i++;
++    if (i + 3 >= size)
++        return 0;
++    *unit = i + 3;
++
++    int j = *unit;
++    while (j + 3 <= size && !(data[j] == 0 && data[j + 1] == 0 && data[j + 2] == 1))
++        j++;
++    if (j + 3 > size)
++        j = size;
++    *pos = j;
++    // The zeros in front of a marker are not part of the unit.
++    while (j > *unit && data[j - 1] == 0)
++        j--;
++    *end = j;
++    return 1;
++}
++
++static int unitType(const uint8_t* unit, int hevc)
++{
++    return hevc ? ((unit[0] >> 1) & 0x3f) : (unit[0] & 0x1f);
++}
++
++/**
++ * Which parameter set a unit is: its type and its number, or -1 when it is
++ * not a parameter set. A new set takes the place of the one with the same
++ * type and number.
++ */
++static int parameterSetKey(const uint8_t* unit, int size, int hevc)
++{
++    int type = size > 0 ? unitType(unit, hevc) : -1;
++    if (hevc ? (type < 32 || type > 34) : (type != 7 && type != 8))
++        return -1;
++
++    // The number is near the start; the bytes that keep a zero from starting
++    // a marker are left out.
++    uint8_t rbsp[128];
++    int     out   = 0;
++    int     zeros = 0;
++    for (int i = hevc ? 2 : 1; i < size && out < (int)sizeof(rbsp); i++) {
++        if (zeros >= 2 && unit[i] == 3) {
++            zeros = 0;
++            continue;
++        }
++        rbsp[out++] = unit[i];
++        zeros       = unit[i] == 0 ? zeros + 1 : 0;
++    }
++
++    VdecBits bits = { rbsp, out * 8, 0 };
++    int      id;
++    if (!hevc) {
++        if (type == 7)
++            bits.pos = 24;  // the profile, the flags and the level
++        id = (int)bitsUe(&bits);
++    } else if (type == 32) {
++        id = (int)bitsGet(&bits, 4);
++    } else if (type == 33) {
++        bitsGet(&bits, 4);  // the video parameter set it belongs to
++        int layers = (int)bitsGet(&bits, 3);
++        bits.pos += 1 + 96;  // the nesting, the profile and the level
++        if (layers > 0) {
++            int flags = bits.pos;
++            bits.pos += 16;
++            for (int i = 0; i < layers; i++) {
++                VdecBits flag = { rbsp, out * 8, flags + 2 * i };
++                if (bitsGet(&flag, 1))
++                    bits.pos += 88;
++                if (bitsGet(&flag, 1))
++                    bits.pos += 8;
++            }
++        }
++        id = (int)bitsUe(&bits);
++    } else {
++        id = (int)bitsUe(&bits);
++    }
++    return (type << 16) | (id & 0xffff);
++}
++
++/**
++ * Puts one parameter set of the stream among the ones that go in front of
++ * every picture, in the place of the one it replaces.
++ */
++static int updateHeader(Ps5Context* ps5, const uint8_t* set, int size, int hevc)
++{
++    static const uint8_t marker[4] = { 0, 0, 0, 1 };
++    int key  = parameterSetKey(set, size, hevc);
++    int type = unitType(set, hevc);
++
++    // Every unit gets a marker of four bytes, which may be one more than it
++    // had, and there is one unit more at most.
++    uint8_t* merged = av_malloc(ps5->headersSize * 2 + (size_t)size + sizeof(marker));
++    if (!merged)
++        return AVERROR(ENOMEM);
++
++    size_t out    = 0;
++    int    placed = 0;
++    int    pos    = 0;
++    int    unit, end;
++#define PUT_UNIT(data, len)                                \
++    do {                                                   \
++        memcpy(merged + out, marker, sizeof(marker));      \
++        memcpy(merged + out + sizeof(marker), data, len);  \
++        out += sizeof(marker) + (size_t)(len);             \
++    } while (0)
++    while (nextUnit(ps5->headers, (int)ps5->headersSize, &pos, &unit, &end)) {
++        const uint8_t* old = ps5->headers + unit;
++        int same = parameterSetKey(old, end - unit, hevc) == key;
++        if (same && end - unit == size && !memcmp(old, set, (size_t)size)) {
++            // The set has not changed.
++            av_free(merged);
++            return 0;
++        }
++        // A new number goes in front of the sets that may refer to it.
++        if (!placed && (same || unitType(old, hevc) > type)) {
++            PUT_UNIT(set, size);
++            placed = 1;
++        }
++        if (!same)
++            PUT_UNIT(old, end - unit);
++    }
++    if (!placed)
++        PUT_UNIT(set, size);
++#undef PUT_UNIT
++
++    av_free(ps5->headers);
++    ps5->headers     = merged;
++    ps5->headersSize = out;
++    fprintf(stderr, "[wiliwili] the console's decoder: the stream changed parameter set %d/%d\n", type,
++            key & 0xffff);
++    return 0;
++}
++
++/**
++ * Follows the parameter sets of the stream.
++ *
++ * A stream may bring new sets with a key picture. The pictures after it do
++ * not repeat them, and the container's sets in front of those would put the
++ * old ones back: the chip then reads the pictures with the wrong set, says
++ * nothing, and shows garbage until the next key picture.
++ */
++static int trackParameterSets(Ps5Context* ps5, const uint8_t* data, int size)
++{
++    int hevc = ps5->codec == VDEC_CODEC_HEVC;
++    int pos  = 0;
++    int unit, end;
++    while (nextUnit(data, size, &pos, &unit, &end)) {
++        int type = unitType(data + unit, hevc);
++        // The sets of a picture come before its first slice.
++        if (hevc ? type < 32 : (type >= 1 && type <= 5))
++            break;
++        if (parameterSetKey(data + unit, end - unit, hevc) < 0)
++            continue;
++        int ret = updateHeader(ps5, data + unit, end - unit, hevc);
++        if (ret < 0)
++            return ret;
++    }
++    return 0;
++}
++
++/**
 + * The kind of the first picture of an access unit: the type of its first
 + * slice unit, or -1 when it has none.
 + *
@@ -1243,6 +1432,10 @@
 + * The access unit the chip reads: the parameter sets and the packet.
 + */
 +static int buildAccessUnit(Ps5Context* ps5, const AVPacket* pkt, uint8_t** out, size_t* outSize){
++    int ret = trackParameterSets(ps5, pkt->data, pkt->size);
++    if (ret < 0)
++        return ret;
++
 +    size_t headers = ps5->headersSize;
 +    size_t total   = headers + (size_t)pkt->size;
 +    if (total > AU_SLOT_SIZE)
@@ -1875,6 +2068,7 @@
 +        ff_dovi_ctx_unref(&ps5->dovi_ctx);
 +        ps5->has_dovi = 0;
 +        av_freep(&ps5->headers);
++        av_freep(&ps5->containerHeaders);
 +    }
 +    return 0;
 +}
@@ -1890,6 +2084,10 @@
 +        for (unsigned i = 0; i < ps5->frameCount; i++)
 +            ps5->held[i] = false;
 +        clearPending(ps5);
++        // The player may go back to pictures from before a change of the
++        // parameter sets: the container's hold until the stream brings new
++        // ones. When there is no memory, the current ones stay.
++        setHeaders(ps5, ps5->containerHeaders, ps5->containerHeadersSize);
 +        ps5->hasPicture   = 0;
 +        ps5->dropLeading  = 1;
 +        ps5->silent       = 0;
