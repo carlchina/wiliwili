@@ -101,7 +101,11 @@ public:
     void requestVideoSnapshot(const std::string& bvid, uint64_t cid);
 
     /// 获取视频分P详情
-    void requestVideoPageDetail(const std::string& bvid, uint64_t cid, bool requestHistoryInfo = true);
+    void requestVideoPageDetail(const std::string& bvid, uint64_t cid, bool requestHistoryInfo = true,
+                                bool isSeason = false);
+
+    /// 获取字幕列表，失败时保留分P详情中的字幕
+    void requestSubtitleList(uint64_t aid, uint64_t cid, bool isSeason);
 
     /// 上报播放进度
     void reportHistory(uint64_t aid, uint64_t cid, unsigned int progress = 0, unsigned int duration = 0,

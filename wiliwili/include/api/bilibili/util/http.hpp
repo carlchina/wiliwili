@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 #include <cpr/cpr.h>
+#include <mutex>
 
 #ifdef PS5
 #include <sys/socket.h>
@@ -85,6 +86,21 @@ public:
 
     static std::string getEncodedCookie(const cpr::Cookies& cookies);
 
+    /// Requests read the headers on worker threads while a login changes them
+    static inline std::mutex HEADERS_MUTEX;
+
+    static cpr::Header getHeaders() {
+        std::lock_guard<std::mutex> lock(HEADERS_MUTEX);
+        return HEADERS;
+    }
+
+    /// Manually set cookie, because cpr's cookie algorithm does not conform to the rfc6265
+    static void updateCookieHeader() {
+        std::string cookie = getEncodedCookie(COOKIES);
+        std::lock_guard<std::mutex> lock(HEADERS_MUTEX);
+        HEADERS["cookie"] = std::move(cookie);
+    }
+
 #ifdef PS5
     /**
      * On this console libcurl blocks for minutes when a handle is torn down:
@@ -115,7 +131,7 @@ public:
 #endif
         session.SetTimeout(cpr::Timeout{bilibili::HTTP::TIMEOUT});
         session.SetConnectTimeout(cpr::ConnectTimeout{bilibili::HTTP::CONNECTION_TIMEOUT});
-        session.SetHeader(bilibili::HTTP::HEADERS);
+        session.SetHeader(HTTP::getHeaders());
         session.SetProxies(bilibili::HTTP::PROXIES);
         session.SetVerifySsl(bilibili::HTTP::VERIFY);
     }
@@ -145,6 +161,10 @@ public:
         if (!ready) {
             configureSession(*session);
             ready = true;
+        } else {
+            // The session outlives a login: without this the thread would go
+            // on sending the cookie it started with.
+            session->SetHeader(HTTP::getHeaders());
         }
         return *session;
     }

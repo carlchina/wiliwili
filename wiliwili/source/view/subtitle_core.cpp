@@ -2,9 +2,11 @@
 // Created by fang on 2023/3/6.
 //
 
+#include <algorithm>
 #include <borealis/core/thread.hpp>
 
 #include "bilibili.h"
+#include "bilibili/util/subtitle_view.hpp"
 #include "view/subtitle_core.hpp"
 #include "view/mpv_core.hpp"
 
@@ -25,7 +27,12 @@ SubtitleCore::~SubtitleCore() { MPV_E->unsubscribe(event_id); }
 
 void SubtitleCore::setSubtitleList(const bilibili::VideoPageResult& data) {
     videoPageData = data;
-    for (auto& i : data.subtitles) {
+    setSubtitles(data.subtitles);
+}
+
+void SubtitleCore::setSubtitles(const bilibili::VideoPageSubtitleList& subtitles) {
+    videoPageData.subtitles = subtitles;
+    for (auto& i : subtitles) {
         brls::Logger::debug("{}: {}", i.lan_doc, i.subtitle_url);
     }
 }
@@ -90,10 +97,18 @@ void SubtitleCore::drawSubtitle(NVGcontext* vg, float x, float y, float width, f
 
 bilibili::VideoPageResult SubtitleCore::getSubtitleList() { return videoPageData; }
 
-void SubtitleCore::selectSubtitle(size_t index) {
-    if (index < 0 || index >= videoPageData.subtitles.size()) return;
-    auto& page     = videoPageData.subtitles[index];
-    std::string id = page.id_str;
+void SubtitleCore::selectDefaultSubtitle() {
+    if (!currentSubtitle.id_str.empty()) return;
+    bool preferEnglish = brls::Application::getLocale().rfind("en", 0) == 0;
+    int index          = bilibili::subtitle::findDefaultSubtitle(videoPageData.subtitles, preferEnglish);
+    if (index >= 0) selectSubtitle(videoPageData.subtitles[index].id_str);
+}
+
+void SubtitleCore::selectSubtitle(const std::string& id) {
+    auto& list = videoPageData.subtitles;
+    auto iter  = std::find_if(list.begin(), list.end(), [&id](const auto& i) { return i.id_str == id; });
+    if (iter == list.end()) return;
+    auto& page = *iter;
     if (page.data.body.empty()) {
         // 下载字幕
         ASYNC_RETAIN

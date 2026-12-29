@@ -30,6 +30,8 @@ const std::string Detail    = _apiBase + "/x/web-interface/view";
 const std::string DetailAll = _apiBase + "/x/web-interface/view/detail";
 /// 视频分P详情
 const std::string PageDetail = _apiBase + "/x/player/wbi/v2";
+/// 视频字幕列表 （网页播放器使用，包含 AI 翻译字幕，返回 protobuf）
+const std::string SubtitleView = _apiBase + "/x/v2/subtitle/web/view";
 /// 番剧详情.
 const std::string SeasonDetail = _apiBase + "/pgc/view/pc/season";
 /// 番剧推荐.

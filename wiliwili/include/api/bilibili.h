@@ -52,6 +52,7 @@ class VideoHighlightProgress;   // 视频高能进度条
 class VideoSnapshotData;        // 视频快照（缩略图）
 class VideoDetailPage;
 typedef std::vector<VideoDetailPage> VideoDetailPageListResult;  // 视频分P列表 （视频详情API可以直接获取分P列表）
+class VideoPageSubtitle;                                         // 视频字幕信息
 class VideoPageResult;                                           // 视频分P详情 （主要用来获取cc字幕）
 class SubtitleData;                                              // 字幕数据
 class VideoCommentResultWrapper;                                 // 视频评论
@@ -277,6 +278,11 @@ public:
     static void get_page_detail(const std::string& bvid, uint64_t cid,
                                 const std::function<void(VideoPageResult)>& callback = nullptr,
                                 const ErrorCallback& error                           = nullptr);
+
+    /// 获取字幕列表（包含 AI 翻译字幕），没有字幕时返回空列表
+    static void get_subtitle_list(uint64_t aid, uint64_t cid, bool isSeason,
+                                  const std::function<void(std::vector<VideoPageSubtitle>)>& callback = nullptr,
+                                  const ErrorCallback& error                                          = nullptr);
 
     /// 获取视频防遮挡数据
     static void get_webmask(const std::string& url, int64_t rangeStart, int64_t rangeEnd,

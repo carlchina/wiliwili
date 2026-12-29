@@ -45,10 +45,27 @@ public:
     void setSubtitleList(const bilibili::VideoPageResult& data);
 
     /**
-     * 选择字幕
-     * @param index 字幕的索引
+     * 只替换字幕列表，保留历史播放进度等数据
      */
-    void selectSubtitle(size_t index);
+    void setSubtitles(const bilibili::VideoPageSubtitleList& subtitles);
+
+    /**
+     * 选择字幕
+     * @param id 字幕的 ID
+     */
+    void selectSubtitle(const std::string& id);
+
+    /**
+     * 自动选择字幕：界面为英文时优先选择英文字幕，否则选择UP主设置的字幕
+     * 已经选择过字幕时不做任何操作
+     */
+    void selectDefaultSubtitle();
+
+    /**
+     * 当前视频的 cid，用于忽略上一个视频迟到的请求结果
+     */
+    void setVideoCid(uint64_t cid) { videoCid = cid; }
+    [[nodiscard]] uint64_t getVideoCid() const { return videoCid; }
 
     /**
      * 清空当前选中的字幕
@@ -76,5 +93,6 @@ private:
     NVGcolor fontColor       = nvgRGB(255, 255, 255);
     NVGcolor backgroundColor = nvgRGBA(0, 0, 0, 127);
     size_t subtitleIndex     = 0;
+    uint64_t videoCid        = 0;
     MPVEvent::Subscription event_id;
 };

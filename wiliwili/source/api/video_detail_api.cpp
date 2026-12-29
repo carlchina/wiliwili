@@ -4,6 +4,7 @@
 #include "bilibili.h"
 #include "bilibili/api.h"
 #include "bilibili/util/http.hpp"
+#include "bilibili/util/subtitle_view.hpp"
 #include "bilibili/result/video_detail_result.h"
 #include "bilibili/result/home_live_result.h"
 #include "bilibili/result/home_pgc_season_result.h"
@@ -46,6 +47,41 @@ void BilibiliClient::get_page_detail(const std::string& bvid, uint64_t cid,
                                                  },
                                                  callback,
                                                  error);
+}
+
+/// The endpoint often answers with an empty list for a video that has subtitles,
+/// and the next identical request returns them, so an empty list is asked for again.
+static void requestSubtitleList(const cpr::Parameters& params, int attempts,
+                                const std::function<void(VideoPageSubtitleList)>& callback,
+                                const ErrorCallback& error) {
+    HTTP::_cpr_get(
+        Api::SubtitleView, params,
+        [params, attempts, callback, error](const cpr::Response& r) {
+            VideoPageSubtitleList list;
+            if (!subtitle::parseSubtitleView(r.text, list)) {
+                ERROR_MSG("Cannot parse subtitle list", -1);
+                return;
+            }
+            if (list.empty() && attempts > 1) {
+                requestSubtitleList(params, attempts - 1, callback, error);
+                return;
+            }
+            HTTP_CALLBACK(list);
+        },
+        error);
+}
+
+void BilibiliClient::get_subtitle_list(uint64_t aid, uint64_t cid, bool isSeason,
+                                       const std::function<void(std::vector<VideoPageSubtitle>)>& callback,
+                                       const ErrorCallback& error) {
+    requestSubtitleList(
+        {
+            {"oid", std::to_string(cid)},
+            {"pid", std::to_string(aid)},
+            {"type", "1"},
+            {"context_ext", isSeason ? R"({"video_type":2})" : R"({"video_type":1})"},
+        },
+        6, callback, error);
 }
 
 void BilibiliClient::get_webmask(const std::string& url, int64_t rangeStart, int64_t rangeEnd,
