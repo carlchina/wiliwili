@@ -1144,7 +1144,7 @@
 +        return -1;
 +
 +    int sc = first;
-+    int unit = first + 3;
++    int unit = first + (au[first + 2] == 1 ? 3 : 4);
 +    while (unit < size && count < VDEC_MAX_UNITS) {
 +        int nextSc = size;
 +        int nextUnit = -1;
@@ -1263,7 +1263,7 @@
 +    if (total > 0) {
 +        uint8_t* clean = av_malloc(total);
 +        if (clean) {
-+            int written = cleanAccessUnit(clean, au, (int)total, 1);
++            int written = cleanAccessUnit(clean, au, (int)total, ps5->codec == VDEC_CODEC_HEVC);
 +            if (written > 0) {
 +                memcpy(au, clean, (size_t)written);
 +                size = (size_t)written;
