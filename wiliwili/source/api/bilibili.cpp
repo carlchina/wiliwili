@@ -58,6 +58,10 @@ void BilibiliClient::setTlsVerify(bool value) {
     HTTP::VERIFY = cpr::VerifySsl{value};
 }
 
+void BilibiliClient::setTranslateTitles(bool value) {
+    HTTP::TRANSLATE_TITLES = value;
+}
+
 void BilibiliClient::setHttpTimeout(int ms) {
     HTTP::TIMEOUT = ms;
 }

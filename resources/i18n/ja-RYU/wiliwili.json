@@ -66,6 +66,7 @@
         "always_on_top": "常に最前面に表示",
         "always_on_top_hint": "自動: ウィンドウサイズが小さい場合に自動的に最前面に設定",
         "tv_search": "テレビスタイルぬ検索ページ",
+        "translate_titles": "英語ぬ動画タイトル（Bilibili 翻訳）",
         "clear_history": "検索履歴を削除",
         "clear_season": "番組のカスタム設定を消去",
         "theme": {

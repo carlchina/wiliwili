@@ -66,6 +66,7 @@
         "always_on_top": "Sempre in primo piano",
         "always_on_top_hint": "Auto: Imposta automaticamente la finestra in primo piano quando la dimensione è piccola",
         "tv_search": "Pagina di ricerca stile TV",
+        "translate_titles": "Titoli dei video in inglese (tradotti da Bilibili)",
         "clear_history": "Cancella cronologia ricerche",
         "clear_season": "Cancella impostazioni bangumi personalizzate",
         "theme": {

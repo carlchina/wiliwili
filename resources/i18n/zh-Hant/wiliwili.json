@@ -66,6 +66,7 @@
         "always_on_top": "窗口置頂",
         "always_on_top_hint": "自動: 當窗口尺寸較小時自動開啟置頂",
         "tv_search": "電視風格搜尋頁",
+        "translate_titles": "英文影片標題（由嗶哩嗶哩翻譯）",
         "clear_history": "清空搜尋記錄",
         "clear_season": "清空番劇自定義設定",
         "theme": {

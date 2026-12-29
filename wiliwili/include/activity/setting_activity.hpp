@@ -66,6 +66,7 @@ private:
     BRLS_BIND(brls::BooleanCell, cellShowBar, "cell/showBottomBar");
     BRLS_BIND(brls::BooleanCell, cellShowFPS, "cell/showFPS");
     BRLS_BIND(brls::BooleanCell, cellTvSearch, "cell/tvSearch");
+    BRLS_BIND(brls::BooleanCell, cellTranslateTitles, "cell/translateTitles");
     BRLS_BIND(brls::BooleanCell, cellTvOSD, "cell/tvOSD");
     BRLS_BIND(brls::BooleanCell, cellFullscreen, "cell/fullscreen");
     BRLS_BIND(brls::BooleanCell, cellWindowFullscreen, "cell/windowFullscreen");

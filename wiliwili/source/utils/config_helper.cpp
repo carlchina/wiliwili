@@ -215,6 +215,7 @@ std::unordered_map<SettingItem, ProgramOption> ProgramConfig::SETTING_MAP = {
     {SettingItem::PLAYER_AUTO_FULLSCREEN, {"player_auto_fullscreen", {}, {}, 0}},
     {SettingItem::PLAYER_OSD_TV_MODE, {"player_osd_tv_mode", {}, {}, 0}},
     {SettingItem::OPENCC_ON, {"opencc", {}, {}, 1}},
+    {SettingItem::TRANSLATE_TITLES, {"translate_titles", {}, {}, 0}},
     {SettingItem::DANMAKU_ON, {"danmaku", {}, {}, 1}},
     {SettingItem::DANMAKU_FILTER_BOTTOM, {"danmaku_filter_bottom", {}, {}, 1}},
     {SettingItem::DANMAKU_FILTER_TOP, {"danmaku_filter_top", {}, {}, 1}},
@@ -1176,6 +1177,7 @@ void ProgramConfig::init() {
         });
     BILI::setProxy(httpProxy, httpsProxy);
     BILI::setTlsVerify(getBoolOption(SettingItem::TLS_VERIFY));
+    BILI::setTranslateTitles(getBoolOption(SettingItem::TRANSLATE_TITLES));
     BILI::setHttpTimeout(getSettingItem(SettingItem::HTTP_TIMEOUT, 5000));
     BILI::setConnectionTimeout(getSettingItem(SettingItem::HTTP_CONNECTION_TIMEOUT, 0));
     BILI::setDnsCacheTimeout(getSettingItem(SettingItem::HTTP_DNS_CACHE_TIMEOUT, WILI_DNS_CACHE_TIMEOUT));

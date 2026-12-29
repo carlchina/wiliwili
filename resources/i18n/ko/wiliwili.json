@@ -66,6 +66,7 @@
         "always_on_top": "항상 상단",
         "always_on_top_hint": "자동: 창 크기가 작을 경우 창을 자동으로 맨 위로 설정",
         "tv_search": "TV 스타일 검색 페이지",
+        "translate_titles": "영어 동영상 제목 (Bilibili 번역)",
         "clear_history": "검색 기록 지우기",
         "clear_season": "반구미 커스텀 설정 지우기",
         "theme": {

@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 #include <cpr/cpr.h>
+#include <atomic>
 #include <mutex>
 
 #ifdef PS5
@@ -261,6 +262,7 @@ public:
                           const ErrorCallback& error = nullptr) {
         try {
             nlohmann::json res = nlohmann::json::parse(r.text);
+            if (TRANSLATE_TITLES) useTranslatedTitles(res);
             int code           = res.at("code").get<int>();
             if (code == 0) {
                 if (res.contains("data") && (res.at("data").is_object() || res.at("data").is_array())) {
@@ -288,12 +290,25 @@ public:
 
     static void signParameters(cpr::Parameters& parameters);
 
+    /// Show the English titles of bilibili.com/en
+    static inline std::atomic<bool> TRANSLATE_TITLES{false};
+
+    /**
+     * Ask for the English titles, if the setting is on and the endpoint lists videos.
+     * The signatures cover every parameter, so this has to come before them.
+     */
+    static void requestTranslation(std::string& url, cpr::Parameters& parameters);
+
+    /// Some endpoints translate "title" itself, others add "translated_title" next to it
+    static void useTranslatedTitles(nlohmann::json& json);
+
     template <typename ReturnType>
-    static void getResultAsync(const std::string& url,
+    static void getResultAsync(std::string url,
                                cpr::Parameters parameters                      = {},
                                const std::function<void(ReturnType)>& callback = nullptr,
                                const ErrorCallback& error                      = nullptr,
                                bool needSign                                   = false) {
+        requestTranslation(url, parameters);
         if (needSign) {
             signParameters(parameters);
         }
@@ -307,11 +322,12 @@ public:
     }
 
     template <typename ReturnType>
-    static void getResultWithWbiAsync(const std::string& url,
+    static void getResultWithWbiAsync(std::string url,
                                       cpr::Parameters parameters                      = {},
                                       const std::function<void(ReturnType)>& callback = nullptr,
                                       const ErrorCallback& error                      = nullptr,
                                       bool needSign                                   = false) {
+        requestTranslation(url, parameters);
         wbi::updateWbiKeys([url, parameters, callback, error, needSign]() mutable {
             if (needSign) {
                 signParameters(parameters);

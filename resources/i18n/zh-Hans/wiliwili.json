@@ -66,6 +66,7 @@
         "always_on_top": "窗口置顶",
         "always_on_top_hint": "自动: 当窗口尺寸较小时自动开启置顶",
         "tv_search": "电视风格搜索页",
+        "translate_titles": "英文视频标题（由哔哩哔哩翻译）",
         "clear_history": "清空搜索记录",
         "clear_season": "清空番剧自定义设置",
         "theme": {

@@ -627,6 +627,9 @@ public:
 
     static void setTlsVerify(bool value);
 
+    /// 使用 B 站提供的英文标题
+    static void setTranslateTitles(bool value);
+
     static void setHttpTimeout(int ms);
 
     static void setConnectionTimeout(int ms);
