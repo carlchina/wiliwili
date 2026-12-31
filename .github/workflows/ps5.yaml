@@ -104,15 +104,33 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.PS5_DEPS_PREFIX }}
-          key: ps5-title-deps-${{ hashFiles('scripts/ps5/title/fetch_deps.sh', 'scripts/ps5/install_sdk.sh', 'scripts/ps5/build_dav1d.sh', 'scripts/ps5/build_libmpv.sh', 'scripts/ps5/mpv/*') }}-v4
+          key: ps5-title-deps-${{ hashFiles('scripts/ps5/title/fetch_deps.sh', 'scripts/ps5/install_sdk.sh', 'scripts/ps5/build_dav1d.sh', 'scripts/ps5/build_libmpv.sh', 'scripts/ps5/mpv/*', 'scripts/ps5/ffmpeg/*') }}-v5
 
       - name: Fetch dependency
         run: scripts/ps5/title/fetch_deps.sh "${PS5_DEPS_PREFIX}"
 
+      # FFmpeg decodes AV1 through dav1d; the sysroot has neither dav1d nor an
+      # FFmpeg built against it. Both go into the cached sysroot, so the checks
+      # below rebuild them when an older cache lacks them.
       - name: Build libdav1d
         run: |
-          if ! "${PS5_PAYLOAD_SDK}/bin/prospero-pkg-config" --exists dav1d; then
-            scripts/ps5/build_dav1d.sh
+          if ! "${PS5_PAYLOAD_SDK}/bin/prospero-pkg-config" --exists dav1d || \
+             [[ ! -f "${PS5_PAYLOAD_SDK}/target/user/homebrew/lib/libdav1d.a" ]]; then
+            bash scripts/ps5/build_dav1d.sh
+          fi
+
+      - name: Build FFmpeg
+        run: |
+          if ! "${PS5_PAYLOAD_SDK}/bin/prospero-nm" "${PS5_PAYLOAD_SDK}/target/user/homebrew/lib/libavcodec.a" 2>/dev/null | \
+             grep -q "ff_libdav1d_decoder"; then
+            bash scripts/ps5/ffmpeg/build_ffmpeg.sh
+          fi
+
+      - name: Install FFmpeg
+        run: |
+          if ! "${PS5_PAYLOAD_SDK}/bin/prospero-nm" "${PS5_PAYLOAD_SDK}/target/user/homebrew/lib/libavcodec.a" 2>/dev/null | \
+             grep -q "ff_libdav1d_decoder"; then
+            bash scripts/ps5/ffmpeg/install_ffmpeg.sh
           fi
 
       # The SDK ships the ffmpeg it was built with but not mpv: this installs

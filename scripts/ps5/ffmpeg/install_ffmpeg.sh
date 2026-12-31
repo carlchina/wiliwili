@@ -27,6 +27,11 @@ if [[ ! -d "${PREFIX}/lib" ]]; then
     exit 1
 fi
 
+if ! "${PS5_PAYLOAD_SDK}/bin/prospero-nm" "${PREFIX}/lib/libavcodec.a" 2>/dev/null | grep -q "ff_libdav1d_decoder"; then
+    echo "The FFmpeg in ${PREFIX} was not built with libdav1d: rebuild it first" >&2
+    exit 1
+fi
+
 mkdir -p "${BACKUP}"
 
 # The libraries that come with the sysroot are kept aside.
