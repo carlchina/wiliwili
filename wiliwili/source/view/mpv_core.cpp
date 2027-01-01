@@ -1102,7 +1102,6 @@ void MPVCore::draw(brls::Rect area, float alpha) {
     if (!isDoviProfile5) {
         nvgSetDoviMetadata(vg, nullptr);
     }
-#endif
     if (isDoviProfile5 || isHlg) {
         static int dovi_draw_log = 0;
         if (dovi_draw_log++ < 5 || (dovi_draw_log % 600 == 0)) {
