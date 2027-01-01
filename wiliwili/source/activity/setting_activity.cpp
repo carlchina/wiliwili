@@ -384,6 +384,13 @@ void SettingActivity::onContentAvailable() {
                            TVSearchActivity::TV_MODE = value;
                        });
 
+    /// English video titles
+    cellTranslateTitles->init("wiliwili/setting/app/others/translate_titles"_i18n,
+                              conf.getBoolOption(SettingItem::TRANSLATE_TITLES), [](bool value) {
+                                  ProgramConfig::instance().setSettingItem(SettingItem::TRANSLATE_TITLES, value);
+                                  BILI::setTranslateTitles(value);
+                              });
+
     /// TV OSD Control Mode
     cellTvOSD->init(
         "wiliwili/setting/app/ui/tv_osd"_i18n, conf.getBoolOption(SettingItem::PLAYER_OSD_TV_MODE),

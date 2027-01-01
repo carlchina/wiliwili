@@ -421,7 +421,7 @@ void VideoDetail::requestSeasonVideoUrl(const std::string& bvid, uint64_t cid, b
     // 请求弹幕
     this->requestVideoDanmaku(cid);
     // 请求分P详情 （字幕链接/历史播放记录）
-    this->requestVideoPageDetail(bvid, cid, requestHistoryInfo);
+    this->requestVideoPageDetail(bvid, cid, requestHistoryInfo, true);
     // 请求高能进度条
     this->requestHighlightProgress(cid);
     // 请求视频快照（缩略图）
@@ -621,25 +621,26 @@ void VideoDetail::requestVideoDanmaku(uint64_t cid) {
 }
 
 /// 获取视频分P详情
-void VideoDetail::requestVideoPageDetail(const std::string& bvid, uint64_t cid, bool requestVideoHistory) {
+void VideoDetail::requestVideoPageDetail(const std::string& bvid, uint64_t cid, bool requestVideoHistory,
+                                         bool isSeason) {
     brls::Logger::debug("请求字幕：bvid: {} cid: {}", bvid, cid);
+    SubtitleCore::instance().setVideoCid(cid);
     ASYNC_RETAIN
     BILI::get_page_detail(
         bvid, cid,
-        [ASYNC_TOKEN, requestVideoHistory](const bilibili::VideoPageResult& result) {
+        [ASYNC_TOKEN, cid, requestVideoHistory, isSeason](const bilibili::VideoPageResult& result) {
 #ifdef DRAW_DANMAKU_MASK
             if (!result.mask_url.empty()) {
                 brls::Logger::debug("获取防遮挡数据: {}", result.mask_url);
                 DanmakuCore::instance().loadMaskData(result.mask_url);
             }
 #endif
-            brls::sync([ASYNC_TOKEN, result, requestVideoHistory]() {
+            brls::sync([ASYNC_TOKEN, cid, result, requestVideoHistory, isSeason]() {
                 ASYNC_RELEASE
+                // 已经切换到其他视频
+                if (SubtitleCore::instance().getVideoCid() != cid) return;
                 SubtitleCore::instance().setSubtitleList(result);
-                // 存在UP主设置的字幕
-                if (!result.subtitles.empty() && pystring::count(result.subtitles[0].lan, "ai") <= 0) {
-                    SubtitleCore::instance().selectSubtitle(0);
-                }
+                this->requestSubtitleList(result.aid, cid, isSeason);
 
                 if (!requestVideoHistory) return;
 
@@ -670,6 +671,31 @@ void VideoDetail::requestVideoPageDetail(const std::string& bvid, uint64_t cid, 
         [ASYNC_TOKEN](BILI_ERR) {
             ASYNC_RELEASE
             brls::Logger::error("{}", error);
+        });
+}
+
+/// 获取字幕列表
+void VideoDetail::requestSubtitleList(uint64_t aid, uint64_t cid, bool isSeason) {
+    ASYNC_RETAIN
+    BILI::get_subtitle_list(
+        aid, cid, isSeason,
+        [ASYNC_TOKEN, cid](const bilibili::VideoPageSubtitleList& result) {
+            brls::sync([ASYNC_TOKEN, cid, result]() {
+                ASYNC_RELEASE
+                auto& core = SubtitleCore::instance();
+                if (core.getVideoCid() != cid) return;
+                // 列表为空时，保留分P详情中的字幕
+                if (!result.empty()) core.setSubtitles(result);
+                core.selectDefaultSubtitle();
+            });
+        },
+        [ASYNC_TOKEN, cid](BILI_ERR) {
+            brls::Logger::error("请求字幕列表失败: {}", error);
+            brls::sync([ASYNC_TOKEN, cid]() {
+                ASYNC_RELEASE
+                auto& core = SubtitleCore::instance();
+                if (core.getVideoCid() == cid) core.selectDefaultSubtitle();
+            });
         });
 }
 

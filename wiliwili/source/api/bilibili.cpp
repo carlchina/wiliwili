@@ -46,8 +46,7 @@ void BilibiliClient::init(Cookies& data, std::function<void(Cookies, std::string
     for (const auto& cookie : data) {
         HTTP::COOKIES.emplace_back({cookie.first, cookie.second});
     }
-    // Manually set cookie, because cpr's cookie algorithm does not conform to the rfc6265
-    HTTP::HEADERS["cookie"] = HTTP::getEncodedCookie(HTTP::COOKIES);
+    HTTP::updateCookieHeader();
 }
 
 void BilibiliClient::setProxy(const std::string& httpProxy, const std::string& httpsProxy) {
@@ -57,6 +56,10 @@ void BilibiliClient::setProxy(const std::string& httpProxy, const std::string& h
 
 void BilibiliClient::setTlsVerify(bool value) {
     HTTP::VERIFY = cpr::VerifySsl{value};
+}
+
+void BilibiliClient::setTranslateTitles(bool value) {
+    HTTP::TRANSLATE_TITLES = value;
 }
 
 void BilibiliClient::setHttpTimeout(int ms) {

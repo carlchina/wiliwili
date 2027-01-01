@@ -24,6 +24,11 @@
 
 set -euo pipefail
 
+# The link takes the SDK's libraries in glob order and the first one that has a
+# symbol wins. In other locales, macOS's default among them, libkernel_web.so
+# sorts before libkernel.so.
+export LC_ALL=C
+
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 title_dir="$root/scripts/ps5/title"
 
@@ -538,6 +543,13 @@ compile c++20 "$work_dir/obj/videodec2_slots.cpp" "$work_dir/obj/videodec2_slots
 write_ime_slots "$work_dir/llvm-pie.elf" "$work_dir/obj/ime_slots.cpp"
 compile c++20 "$work_dir/obj/ime_slots.cpp" "$work_dir/obj/ime_slots.o"
 link_image
+
+# Only the browser has libkernel_web: a title that imports it crashes at launch.
+needed=$("$llvm_bin/llvm-readelf" -d "$work_dir/llvm-pie.elf")
+if [[ $needed == *"[libkernel_web."* || $needed != *"[libkernel."* ]]; then
+    echo "==> [title] ERROR: the image is not linked against libkernel" >&2
+    exit 1
+fi
 
 echo "==> [title] Converting and signing"
 "$PS5_NATIVE_TOOL" link --in "$work_dir/llvm-pie.elf" --out "$work_dir/eboot.elf" \

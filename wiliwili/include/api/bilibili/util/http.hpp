@@ -6,6 +6,8 @@
 
 #include <nlohmann/json.hpp>
 #include <cpr/cpr.h>
+#include <atomic>
+#include <mutex>
 
 #ifdef PS5
 #include <sys/socket.h>
@@ -85,6 +87,21 @@ public:
 
     static std::string getEncodedCookie(const cpr::Cookies& cookies);
 
+    /// Requests read the headers on worker threads while a login changes them
+    static inline std::mutex HEADERS_MUTEX;
+
+    static cpr::Header getHeaders() {
+        std::lock_guard<std::mutex> lock(HEADERS_MUTEX);
+        return HEADERS;
+    }
+
+    /// Manually set cookie, because cpr's cookie algorithm does not conform to the rfc6265
+    static void updateCookieHeader() {
+        std::string cookie = getEncodedCookie(COOKIES);
+        std::lock_guard<std::mutex> lock(HEADERS_MUTEX);
+        HEADERS["cookie"] = std::move(cookie);
+    }
+
 #ifdef PS5
     /**
      * On this console libcurl blocks for minutes when a handle is torn down:
@@ -115,7 +132,7 @@ public:
 #endif
         session.SetTimeout(cpr::Timeout{bilibili::HTTP::TIMEOUT});
         session.SetConnectTimeout(cpr::ConnectTimeout{bilibili::HTTP::CONNECTION_TIMEOUT});
-        session.SetHeader(bilibili::HTTP::HEADERS);
+        session.SetHeader(HTTP::getHeaders());
         session.SetProxies(bilibili::HTTP::PROXIES);
         session.SetVerifySsl(bilibili::HTTP::VERIFY);
     }
@@ -126,6 +143,7 @@ public:
         return session;
     }
 
+#ifdef PS5
     /**
      * The session of the thread that makes the request.
      *
@@ -144,6 +162,10 @@ public:
         if (!ready) {
             configureSession(*session);
             ready = true;
+        } else {
+            // The session outlives a login: without this the thread would go
+            // on sending the cookie it started with.
+            session->SetHeader(HTTP::getHeaders());
         }
         return *session;
     }
@@ -190,12 +212,57 @@ public:
             callback(r);
         });
     }
+#else
+    static void _cpr_post(const std::string& url, const cpr::Parameters& parameters = {},
+                           const cpr::Payload& payload                               = {},
+                           const std::function<void(const cpr::Response&)>& callback = nullptr,
+                           const ErrorCallback& error                                = nullptr) {
+        auto session = createSession();
+        session->SetUrl(cpr::Url{parseLink(url)});
+        session->SetParameters(parameters);
+        session->SetPayload(payload);
+
+        session->PostCallback(
+            [callback, error](const cpr::Response& r) {
+                if (r.error) {
+                    ERROR_MSG(r.error.message, -1);
+                    return;
+                } else if (r.status_code != 200) {
+                    ERROR_MSG("Network error. [Status code: " + std::to_string(r.status_code) + " ]", r.status_code);
+                    return;
+                }
+                callback(r);
+            });
+    }
+
+    static void _cpr_get(const std::string& url, const cpr::Parameters& parameters = {},
+                          const std::function<void(const cpr::Response&)>& callback = nullptr,
+                          const ErrorCallback& error                                = nullptr) {
+        auto session = createSession();
+        session->SetUrl(cpr::Url{parseLink(url)});
+        session->SetParameters(parameters);
+
+        session->GetCallback(
+            [callback, error](const cpr::Response& r) {
+                if (r.error) {
+                    ERROR_MSG(r.error.message, -1);
+                    return;
+                }
+                if (r.status_code != 200) {
+                    ERROR_MSG("Network error. [Status code: " + std::to_string(r.status_code) + " ]", r.status_code);
+                    return;
+                }
+                callback(r);
+            });
+    }
+#endif
 
     template <typename ReturnType>
     static int parseJson(const cpr::Response& r, const std::function<void(ReturnType)>& callback = nullptr,
                           const ErrorCallback& error = nullptr) {
         try {
             nlohmann::json res = nlohmann::json::parse(r.text);
+            if (TRANSLATE_TITLES) useTranslatedTitles(res);
             int code           = res.at("code").get<int>();
             if (code == 0) {
                 if (res.contains("data") && (res.at("data").is_object() || res.at("data").is_array())) {
@@ -223,12 +290,25 @@ public:
 
     static void signParameters(cpr::Parameters& parameters);
 
+    /// Show the English titles of bilibili.com/en
+    static inline std::atomic<bool> TRANSLATE_TITLES{false};
+
+    /**
+     * Ask for the English titles, if the setting is on and the endpoint lists videos.
+     * The signatures cover every parameter, so this has to come before them.
+     */
+    static void requestTranslation(std::string& url, cpr::Parameters& parameters);
+
+    /// Some endpoints translate "title" itself, others add "translated_title" next to it
+    static void useTranslatedTitles(nlohmann::json& json);
+
     template <typename ReturnType>
-    static void getResultAsync(const std::string& url,
+    static void getResultAsync(std::string url,
                                cpr::Parameters parameters                      = {},
                                const std::function<void(ReturnType)>& callback = nullptr,
                                const ErrorCallback& error                      = nullptr,
                                bool needSign                                   = false) {
+        requestTranslation(url, parameters);
         if (needSign) {
             signParameters(parameters);
         }
@@ -242,11 +322,12 @@ public:
     }
 
     template <typename ReturnType>
-    static void getResultWithWbiAsync(const std::string& url,
+    static void getResultWithWbiAsync(std::string url,
                                       cpr::Parameters parameters                      = {},
                                       const std::function<void(ReturnType)>& callback = nullptr,
                                       const ErrorCallback& error                      = nullptr,
                                       bool needSign                                   = false) {
+        requestTranslation(url, parameters);
         wbi::updateWbiKeys([url, parameters, callback, error, needSign]() mutable {
             if (needSign) {
                 signParameters(parameters);

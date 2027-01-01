@@ -66,6 +66,7 @@
         "always_on_top": "Always on top",
         "always_on_top_hint": "Auto: Automatically set the window to the top when the window size is small",
         "tv_search": "TV style search page",
+        "translate_titles": "English video titles (translated by Bilibili)",
         "clear_history": "Clear search history",
         "clear_season": "Clear bangumi custom settings",
         "theme": {

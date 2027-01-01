@@ -604,6 +604,7 @@ typedef std::vector<VideoPageSubtitle> VideoPageSubtitleList;
 
 class VideoPageResult {
 public:
+    uint64_t aid = 0;
     int online_count;
     int64_t last_play_time;
     uint64_t last_play_cid;
@@ -624,7 +625,7 @@ inline void from_json(const nlohmann::json& nlohmann_json_j, VideoPageResult& nl
         nlohmann_json_j.at("dm_mask").at("mask_url").get_to(nlohmann_json_t.mask_url);
         nlohmann_json_t.mask_url = parseLink(nlohmann_json_t.mask_url);
     }
-    NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_FROM, online_count, last_play_time, last_play_cid));
+    NLOHMANN_JSON_EXPAND(NLOHMANN_JSON_PASTE(NLOHMANN_JSON_FROM, aid, online_count, last_play_time, last_play_cid));
 }
 
 class VideoRelation {

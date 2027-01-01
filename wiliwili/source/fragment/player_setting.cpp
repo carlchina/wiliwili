@@ -380,7 +380,7 @@ void PlayerSetting::setupSubtitle() {
         if (SubtitleCore::instance().getCurrentSubtitleId() == s.id_str) cell->setSelected(true);
         cell->title->setText(s.lan_doc);
 
-        cell->registerClickAction([cell, this](...) {
+        cell->registerClickAction([cell, this, id = s.id_str](...) {
             bool value = !cell->getSelected();
             cell->setSelected(value);
 
@@ -391,8 +391,7 @@ void PlayerSetting::setupSubtitle() {
             }
 
             if (value) {
-                size_t index = *(size_t*)cell->getParentUserData();
-                SubtitleCore::instance().selectSubtitle(index);
+                SubtitleCore::instance().selectSubtitle(id);
             } else {
                 SubtitleCore::instance().clearSubtitle();
             }
