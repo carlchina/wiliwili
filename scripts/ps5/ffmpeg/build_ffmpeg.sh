@@ -46,40 +46,10 @@ fi
 cd "ffmpeg-${FFMPEG_VERSION}"
 
 # The patch adds the decoder; it is applied again when the tree already has it.
-# It is a snapshot of the patched tree: almost every file is added against an
-# empty base, which patch refuses to do over the files of the release, and a
-# few files (swscale) carry ordinary hunks against the release. Rebuild the
-# snapshot in an empty directory, seeding those files from the release, then
-# overlay it on the release tree.
+# It is a plain patch of the five files it touches, applied with --strip=1
+# straight onto the release tree.
 if ! grep -q "h264_ps5" libavcodec/allcodecs.c; then
-    PATCH="${SCRIPT_DIR}/ps5-decoder.patch"
-    SNAPSHOT_DIR="${WORK_DIR}/ffmpeg-${FFMPEG_VERSION}-ps5"
-    rm -rf "${SNAPSHOT_DIR}"
-    mkdir -p "${SNAPSHOT_DIR}"
-
-    # Directories of the files the snapshot creates.
-    grep -a '^+++ ffmpeg-' "${PATCH}" | sed -e 's|^+++ [^/]*/||' -e 's|\t.*$||' |
-        grep '/' | sed 's|/[^/]*$||' | sort -u |
-        (cd "${SNAPSHOT_DIR}" && xargs -I{} mkdir -p "{}")
-
-    # Files edited in place: their hunks are not against an empty base, so
-    # they have to start from the release's copy.
-    awk '
-        /^diff / { target = "" }
-        /^\+\+\+ / { target = $2; sub(/^[^\/]*\//, "", target) }
-        /^@@ / { if ($2 !~ /^-0,0/) print target }
-    ' "${PATCH}" | sort -u | while IFS= read -r file; do
-        cp -p "${WORK_DIR}/ffmpeg-${FFMPEG_VERSION}/${file}" "${SNAPSHOT_DIR}/${file}"
-    done
-
-    patch --strip=1 --batch --directory="${SNAPSHOT_DIR}" < "${PATCH}"
-
-    # Copying over the release resets the mode of every file it replaces, so
-    # keep the executable bits of the release's own scripts (configure, tools).
-    find . -type f -perm -100 > "${WORK_DIR}/ffmpeg-executables"
-    cp -R "${SNAPSHOT_DIR}/." "."
-    xargs chmod +x < "${WORK_DIR}/ffmpeg-executables"
-    rm -rf "${SNAPSHOT_DIR}" "${WORK_DIR}/ffmpeg-executables"
+    patch --strip=1 --batch --directory="." < "${SCRIPT_DIR}/ps5-decoder.patch"
 
     if ! grep -q "h264_ps5" libavcodec/allcodecs.c || [[ ! -f libavcodec/ps5.c ]]; then
         echo "ps5-decoder.patch was not applied" >&2
